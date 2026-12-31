@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, initial-scale=1.0" />
+  <title>Nafea TV | نافع تي في (webOS)</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-header">
+        <img src="assets/icon.png" alt="Nafea TV" />
+        <div class="brand-titles">
+          <h1 data-i18n="appName">نافع تي في</h1>
+          <span data-i18n="appSubtitle">نسخة LG webOS TV</span>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active focusable" data-section="live">
+          <span>📺</span><span data-i18n="navLive">البث المباشر</span><span class="nav-badge" id="badgeLive">0</span>
+        </button>
+        <button class="nav-item focusable" data-section="movies">
+          <span>🎬</span><span data-i18n="navMovies">الأفلام</span><span class="nav-badge" id="badgeMovies">0</span>
+        </button>
+        <button class="nav-item focusable" data-section="series">
+          <span>🎞️</span><span data-i18n="navSeries">المسلسلات</span><span class="nav-badge" id="badgeSeries">0</span>
+        </button>
+        <button class="nav-item focusable" data-section="favorites">
+          <span>⭐</span><span data-i18n="navFavorites">المفضلة</span><span class="nav-badge" id="badgeFav">0</span>
+        </button>
+        <button class="nav-item focusable" data-section="playlists">
+          <span>📂</span><span data-i18n="navPlaylists">قوائم التشغيل</span>
+        </button>
+        <button class="nav-item focusable" data-section="settings">
+          <span>⚙️</span><span data-i18n="navSettings">الإعدادات</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-primary focusable" id="btnAddModal" data-i18n="addPlaylist">إضافة قائمة</button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <input class="search-input focusable" id="searchInput" data-i18n-placeholder="searchPlaceholder" placeholder="ابحث..." />
+        <div class="topbar-right">
+          <button class="btn btn-gold focusable" id="btnLang">EN</button>
+        </div>
+      </header>
+
+      <section class="workspace">
+        <div class="browser-layout" id="browserView">
+          <aside class="category-panel" id="categoryList"></aside>
+          <div class="content-panel">
+            <div class="panel-header"><h2 id="sectionTitle"></h2></div>
+            <div id="seriesDetail" class="hidden"></div>
+            <div class="media-grid" id="mediaGrid"></div>
+            <div class="empty-box hidden" id="emptyBox">
+              <h3 id="emptyTitle"></h3>
+              <p id="emptyDesc" style="color:var(--text-secondary);"></p>
+              <button class="btn btn-primary focusable" id="btnEmptyAdd" data-i18n="addPlaylist">إضافة قائمة</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="full-page hidden" id="playlistsView">
+          <h2 data-i18n="navPlaylists">قوائم التشغيل</h2>
+          <div class="form-grid" id="playlistList"></div>
+        </div>
+
+        <div class="full-page hidden" id="settingsView">
+          <h2 data-i18n="settingsTitle">إعدادات المشغل والصيغ</h2>
+          <div class="card-box" style="max-width:680px;">
+            <div class="form-group">
+              <label data-i18n="lblLang"></label>
+              <select class="form-control focusable" id="setLang">
+                <option value="ar">العربية (نافع تي في)</option>
+                <option value="en">English (Nafea TV)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label data-i18n="lblLiveFormat"></label>
+              <select class="form-control focusable" id="setLiveFormat">
+                <option value="m3u8">HLS (.m3u8)</option>
+                <option value="ts">MPEG-TS (.ts)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label data-i18n="lblVodFormat"></label>
+              <select class="form-control focusable" id="setVodFormat">
+                <option value="auto">Auto</option>
+                <option value="mp4">MP4 (.mp4)</option>
+                <option value="mkv">MKV (.mkv)</option>
+                <option value="ts">TS (.ts)</option>
+              </select>
+            </div>
+            <div><button class="btn btn-primary focusable" id="btnSaveSettings" data-i18n="saveSettings"></button></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Fullscreen LG webOS Video Player -->
+  <div class="tv-player-overlay hidden" id="tvPlayerOverlay">
+    <video id="tvVideo" autoplay playsinline></video>
+    <div class="tv-player-hud" id="tvHud">
+      <h2 id="tvPlayerTitle">—</h2>
+      <div style="display:flex;gap:12px;">
+        <button class="btn btn-gold focusable" id="btnFavPlayer" data-i18n="favToggle">مفضلة</button>
+        <button class="btn btn-danger focusable" id="btnStopPlayer" data-i18n="stop">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Playlist Modal -->
+  <div class="modal-backdrop hidden" id="addModal">
+    <div class="modal-card">
+      <h2 data-i18n="addPlaylist">إضافة قائمة</h2>
+      <div class="tab-strip">
+        <button class="btn btn-primary tab-btn focusable" data-tab="xtream" data-i18n="xtreamTab"></button>
+        <button class="btn tab-btn focusable" data-tab="m3u" data-i18n="m3uTab"></button>
+      </div>
+      <div class="form-group">
+        <label data-i18n="playlistName"></label>
+        <input class="form-control focusable" id="plName" />
+      </div>
+      <div id="tabXtream" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="form-group"><label data-i18n="serverUrl"></label><input class="form-control focusable" id="plHost" placeholder="http://example.com:8080" /></div>
+        <div class="form-group"><label data-i18n="username"></label><input class="form-control focusable" id="plUser" /></div>
+        <div class="form-group"><label data-i18n="password"></label><input class="form-control focusable" type="password" id="plPass" /></div>
+      </div>
+      <div id="tabM3u" class="form-group hidden">
+        <label data-i18n="m3uUrl"></label>
+        <input class="form-control focusable" id="plM3uUrl" placeholder="http://example.com/playlist.m3u8" />
+      </div>
+      <div style="display:flex;gap:12px;justify-content:flex-end;">
+        <button class="btn focusable" id="btnCancelModal" data-i18n="cancel"></button>
+        <button class="btn btn-primary focusable" id="btnSubmitPl" data-i18n="saveAndLoad"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <script src="js/i18n.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

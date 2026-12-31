@@ -1,0 +1,15 @@
+{
+  "id": "com.nafeatv.webos",
+  "version": "1.0.0",
+  "vendor": "Nafea TV",
+  "type": "web",
+  "main": "index.html",
+  "title": "Nafea TV",
+  "icon": "assets/icon.png",
+  "largeIcon": "assets/largeIcon.png",
+  "resolution": "1920x1080",
+  "bgColor": "#071120",
+  "iconColor": "#09162e",
+  "disableBackHistoryAPI": true,
+  "requiredMemory": 50
+}
