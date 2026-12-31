@@ -115,14 +115,33 @@
     renderGrid();
   }
 
+  function selectCategory(catId, clickedBtn) {
+    state.selectedCategory = catId;
+    $('seriesDetail').classList.add('hidden');
+    $('mediaGrid').classList.remove('hidden');
+    // Keep focus on the clicked category button without rebuilding the list!
+    document.querySelectorAll('#categoryList .cat-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.catId === String(catId));
+    });
+    renderGrid();
+    if (clickedBtn) {
+      clickedBtn.focus();
+      clickedBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }
+
   function renderCategories() {
     const el = $('categoryList');
+    const wasInCat = document.activeElement && el.contains(document.activeElement);
     el.innerHTML = '';
+
     if (state.section === 'favorites') {
       const b = document.createElement('button');
       b.className = 'cat-btn active focusable';
+      b.dataset.catId = 'all';
       b.innerHTML = `<span>${t('navFavorites')}</span><span class="cat-count">${state.favorites.length}</span>`;
       el.appendChild(b);
+      if (wasInCat) b.focus();
       return;
     }
 
@@ -132,8 +151,9 @@
 
     const allBtn = document.createElement('button');
     allBtn.className = `cat-btn focusable ${state.selectedCategory === 'all' ? 'active' : ''}`;
+    allBtn.dataset.catId = 'all';
     allBtn.innerHTML = `<span>${t('allCategories')}</span><span class="cat-count">${items.length}</span>`;
-    allBtn.onclick = () => { state.selectedCategory = 'all'; render(); };
+    allBtn.onclick = () => selectCategory('all', allBtn);
     el.appendChild(allBtn);
 
     let cats = state.data.categories[state.section] || [];
@@ -147,10 +167,16 @@
       const id = String(c.category_id);
       const b = document.createElement('button');
       b.className = `cat-btn focusable ${state.selectedCategory === id ? 'active' : ''}`;
+      b.dataset.catId = id;
       b.innerHTML = `<span>${c.category_name}</span><span class="cat-count">${counts[id] || 0}</span>`;
-      b.onclick = () => { state.selectedCategory = id; $('seriesDetail').classList.add('hidden'); $('mediaGrid').classList.remove('hidden'); render(); };
+      b.onclick = () => selectCategory(id, b);
       el.appendChild(b);
     });
+
+    if (wasInCat) {
+      const activeBtn = el.querySelector('.cat-btn.active') || el.querySelector('.cat-btn');
+      if (activeBtn) activeBtn.focus();
+    }
   }
 
   function renderGrid() {
@@ -260,6 +286,8 @@
           });
           epEl.appendChild(b);
         });
+        const firstEp = epEl.querySelector('button') || box.querySelector('#btnBackSer');
+        if (firstEp) firstEp.focus();
       };
       draw();
     } catch (err) {
@@ -303,6 +331,15 @@
     showHud();
   }
 
+  function detectMimeType(url, isLive) {
+    const u = (url || '').toLowerCase();
+    if (u.includes('.m3u8')) return 'application/x-mpegURL';
+    if (u.includes('.ts')) return 'video/mp2t';
+    if (u.includes('.mp4')) return 'video/mp4';
+    if (u.includes('.mkv')) return 'video/x-matroska';
+    return isLive ? 'application/x-mpegURL' : '';
+  }
+
   function playItem(item) {
     const url = window.NafeaAPI.buildUrl(item, activePl() || {}, state.settings);
     if (!url) return;
@@ -319,11 +356,28 @@
     $('tvProgressFill').style.width = '0%';
     showHud();
 
+    // Fast-start webOS media pipeline: explicit MIME type avoids container probing delay
+    video.pause();
+    video.innerHTML = '';
+    video.removeAttribute('src');
+    video.preload = 'auto';
     video.onerror = () => toast(t('playbackError'));
     video.ontimeupdate = updatePlayerTime;
     video.onloadedmetadata = updatePlayerTime;
-    video.src = url;
+
+    const mime = detectMimeType(url, isLive);
+    if (mime) {
+      const srcEl = document.createElement('source');
+      srcEl.src = url;
+      srcEl.type = mime;
+      video.appendChild(srcEl);
+    } else {
+      video.src = url;
+    }
+
+    video.load();
     video.play().catch(() => {});
+
     setTimeout(() => {
       const target = isLive ? $('btnStopPlayer') : $('btnPlayPause');
       if (target) target.focus();
@@ -333,6 +387,7 @@
   function stopPlayer() {
     const video = $('tvVideo');
     video.pause();
+    video.innerHTML = '';
     video.removeAttribute('src');
     video.load();
     $('tvPlayerOverlay').classList.add('hidden');
@@ -426,7 +481,6 @@
       showHud();
     };
 
-    // Safe button-based settings (no <select> crash on LG webOS)
     document.querySelectorAll('#grpLang .opt-btn').forEach(b => b.onclick = () => { state.settings.lang = b.dataset.val; syncSettingsUI(); });
     document.querySelectorAll('#grpLiveFormat .opt-btn').forEach(b => b.onclick = () => { state.settings.liveFormat = b.dataset.val; syncSettingsUI(); });
     document.querySelectorAll('#grpVodFormat .opt-btn').forEach(b => b.onclick = () => { state.settings.vodFormat = b.dataset.val; syncSettingsUI(); });
@@ -464,15 +518,14 @@
       loadPlaylist(id);
     };
 
-    // LG webOS Remote Back + Media Keys
     window.addEventListener('keydown', (e) => {
       if (!$('tvPlayerOverlay').classList.contains('hidden')) {
         showHud();
         if (e.keyCode === 461 || e.keyCode === 413 || e.key === 'Escape' || e.key === 'Backspace') {
           e.preventDefault(); stopPlayer();
-        } else if (e.keyCode === 412) { e.preventDefault(); seekBy(-30); } // Rewind
-        else if (e.keyCode === 417) { e.preventDefault(); seekBy(30); }    // FastForward
-        else if (e.keyCode === 415 || e.keyCode === 19) { e.preventDefault(); togglePlayPause(); } // Play/Pause
+        } else if (e.keyCode === 412) { e.preventDefault(); seekBy(-30); }
+        else if (e.keyCode === 417) { e.preventDefault(); seekBy(30); }
+        else if (e.keyCode === 415 || e.keyCode === 19) { e.preventDefault(); togglePlayPause(); }
         return;
       }
       if (e.keyCode === 461 || e.key === 'Escape') {
@@ -491,8 +544,14 @@
   if (state.activePlaylistId) loadPlaylist(state.activePlaylistId);
 })();
 
-/* === LG webOS Remote D-Pad Spatial Navigation === */
+/* === LG webOS Zone-Aware Remote D-Pad Navigation === */
 (() => {
+  function isVisible(el) {
+    if (!el || el.disabled || el.offsetParent === null) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
   function getScope() {
     const player = document.getElementById('tvPlayerOverlay');
     if (player && !player.classList.contains('hidden')) return player;
@@ -501,30 +560,30 @@
     return document;
   }
 
-  function getFocusable() {
-    return Array.from(getScope().querySelectorAll('.focusable')).filter(el => {
-      if (el.disabled || el.offsetParent === null) return false;
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0;
-    });
+  function focusEl(el) {
+    if (!el) return false;
+    el.focus();
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    return true;
   }
 
-  function moveFocus(dir) {
-    const items = getFocusable();
-    if (!items.length) return;
-    const current = document.activeElement;
-    if (!current || !items.includes(current)) {
-      items[0].focus();
-      items[0].scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      return;
-    }
+  function getZone(el) {
+    if (!el) return 'other';
+    if (el.closest('.sidebar')) return 'sidebar';
+    if (el.closest('#categoryList')) return 'categories';
+    if (el.closest('.content-panel')) return 'content';
+    if (el.closest('.topbar')) return 'topbar';
+    return 'other';
+  }
+
+  function spatialMove(dir, candidates, current) {
     const cr = current.getBoundingClientRect();
     const cx = cr.left + cr.width / 2;
     const cy = cr.top + cr.height / 2;
     let best = null, bestScore = Infinity;
 
-    for (const el of items) {
-      if (el === current) continue;
+    for (const el of candidates) {
+      if (el === current || !isVisible(el)) continue;
       const r = el.getBoundingClientRect();
       const dx = (r.left + r.width / 2) - cx;
       const dy = (r.top + r.height / 2) - cy;
@@ -532,15 +591,105 @@
       if (dir === 'down' && dy <= 5) continue;
       if (dir === 'left' && dx >= -5) continue;
       if (dir === 'right' && dx <= 5) continue;
+
       const primary = (dir === 'up' || dir === 'down') ? Math.abs(dy) : Math.abs(dx);
       const secondary = (dir === 'up' || dir === 'down') ? Math.abs(dx) : Math.abs(dy);
-      const score = primary + secondary * 2.5;
+      const score = primary + secondary * 3.0;
       if (score < bestScore) { bestScore = score; best = el; }
     }
-    if (best) {
-      best.focus();
-      best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    return best;
+  }
+
+  function moveFocus(dir) {
+    const scope = getScope();
+    const all = Array.from(scope.querySelectorAll('.focusable')).filter(isVisible);
+    if (!all.length) return;
+
+    const current = document.activeElement;
+    if (!current || !all.includes(current)) return focusEl(all[0]);
+
+    // Inside player or modal: simple spatial nav
+    if (scope !== document) {
+      const next = spatialMove(dir, all, current);
+      if (next) focusEl(next);
+      return;
     }
+
+    const isRTL = document.documentElement.dir === 'rtl';
+    const towardContent = isRTL ? 'left' : 'right';
+    const towardSidebar = isRTL ? 'right' : 'left';
+    const zone = getZone(current);
+    const browserVisible = !document.getElementById('browserView').classList.contains('hidden');
+
+    // Clean column-to-column transitions on Left/Right (never jump to topbar search!)
+    if (browserVisible && (dir === 'left' || dir === 'right')) {
+      if (zone === 'sidebar' && dir === towardContent) {
+        const target = document.querySelector('#categoryList .cat-btn.active') || document.querySelector('#categoryList .cat-btn');
+        if (target && isVisible(target)) return focusEl(target);
+      }
+      if (zone === 'categories') {
+        if (dir === towardSidebar) {
+          const target = document.querySelector('.sidebar .nav-item.active') || document.querySelector('.sidebar .nav-item');
+          if (target && isVisible(target)) return focusEl(target);
+        }
+        if (dir === towardContent) {
+          const contentItems = Array.from(document.querySelectorAll('.content-panel .focusable')).filter(isVisible);
+          if (contentItems.length) return focusEl(contentItems[0]);
+        }
+        return;
+      }
+      if (zone === 'content') {
+        const contentItems = Array.from(document.querySelectorAll('.content-panel .focusable')).filter(isVisible);
+        const inside = spatialMove(dir, contentItems, current);
+        if (inside) return focusEl(inside);
+        if (dir === towardSidebar) {
+          const target = document.querySelector('#categoryList .cat-btn.active') || document.querySelector('#categoryList .cat-btn');
+          if (target && isVisible(target)) return focusEl(target);
+        }
+        return;
+      }
+      if (zone === 'topbar') {
+        const topItems = Array.from(document.querySelectorAll('.topbar .focusable')).filter(isVisible);
+        const inside = spatialMove(dir, topItems, current);
+        if (inside) return focusEl(inside);
+        return;
+      }
+    }
+
+    // Up/Down: stay in same zone first; only go to topbar when pressing UP from top of categories/content
+    if (dir === 'up' || dir === 'down') {
+      if (zone === 'sidebar') {
+        const items = Array.from(document.querySelectorAll('.sidebar .focusable')).filter(isVisible);
+        const next = spatialMove(dir, items, current);
+        if (next) return focusEl(next);
+        return;
+      }
+      if (zone === 'categories') {
+        const items = Array.from(document.querySelectorAll('#categoryList .focusable')).filter(isVisible);
+        const next = spatialMove(dir, items, current);
+        if (next) return focusEl(next);
+        if (dir === 'up') {
+          const search = document.getElementById('searchInput');
+          if (isVisible(search)) return focusEl(search);
+        }
+        return;
+      }
+      if (zone === 'content') {
+        const items = Array.from(document.querySelectorAll('.content-panel .focusable')).filter(isVisible);
+        const next = spatialMove(dir, items, current);
+        if (next) return focusEl(next);
+        if (dir === 'up') {
+          const search = document.getElementById('searchInput');
+          if (isVisible(search)) return focusEl(search);
+        }
+        return;
+      }
+    }
+
+    // Fallback for settings/playlists/topbar down
+    const nonTopbar = (dir === 'left' || dir === 'right') ? all.filter(el => getZone(el) !== 'topbar') : all;
+    const next = spatialMove(dir, nonTopbar, current);
+    if (next) focusEl(next);
   }
 
   window.addEventListener('keydown', (e) => {
@@ -557,7 +706,7 @@
   }, true);
 
   window.addEventListener('load', () => {
-    const first = getFocusable()[0];
+    const first = document.querySelector('.sidebar .nav-item.active') || document.querySelector('.focusable');
     if (first) first.focus();
   });
 })();
