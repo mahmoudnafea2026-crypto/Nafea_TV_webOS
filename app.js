@@ -412,7 +412,97 @@
     });
   }
 
-  load();
+  load();/* === LG webOS Remote D-Pad Spatial Navigation === */
+(() => {
+  function getScope() {
+    const player = document.getElementById('tvPlayerOverlay');
+    if (player && !player.classList.contains('hidden')) return player;
+    const modal = document.getElementById('addModal');
+    if (modal && !modal.classList.contains('hidden')) return modal;
+    return document;
+  }
+
+  function getFocusable() {
+    return Array.from(getScope().querySelectorAll('.focusable')).filter(el => {
+      if (el.disabled || el.offsetParent === null) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+  }
+
+  function moveFocus(dir) {
+    const items = getFocusable();
+    if (!items.length) return;
+
+    const current = document.activeElement;
+    if (!current || !items.includes(current)) {
+      items[0].focus();
+      items[0].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
+
+    const cr = current.getBoundingClientRect();
+    const cx = cr.left + cr.width / 2;
+    const cy = cr.top + cr.height / 2;
+
+    let best = null;
+    let bestScore = Infinity;
+
+    for (const el of items) {
+      if (el === current) continue;
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      const dx = x - cx;
+      const dy = y - cy;
+
+      if (dir === 'up' && dy >= -5) continue;
+      if (dir === 'down' && dy <= 5) continue;
+      if (dir === 'left' && dx >= -5) continue;
+      if (dir === 'right' && dx <= 5) continue;
+
+      const primary = (dir === 'up' || dir === 'down') ? Math.abs(dy) : Math.abs(dx);
+      const secondary = (dir === 'up' || dir === 'down') ? Math.abs(dx) : Math.abs(dy);
+      const score = primary + secondary * 2.5;
+
+      if (score < bestScore) {
+        bestScore = score;
+        best = el;
+      }
+    }
+
+    if (best) {
+      best.focus();
+      best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    const k = e.key;
+    const c = e.keyCode;
+    const tag = document.activeElement ? document.activeElement.tagName : '';
+
+    // Allow cursor movement inside text inputs with Left/Right
+    if (tag === 'INPUT' && (k === 'ArrowLeft' || k === 'ArrowRight' || c === 37 || c === 39)) return;
+
+    if (k === 'ArrowUp' || c === 38) { e.preventDefault(); moveFocus('up'); }
+    else if (k === 'ArrowDown' || c === 40) { e.preventDefault(); moveFocus('down'); }
+    else if (k === 'ArrowLeft' || c === 37) { e.preventDefault(); moveFocus('left'); }
+    else if (k === 'ArrowRight' || c === 39) { e.preventDefault(); moveFocus('right'); }
+    else if ((k === 'Enter' || c === 13) && document.activeElement) {
+      if (tag !== 'BUTTON' && tag !== 'INPUT' && tag !== 'SELECT') {
+        e.preventDefault();
+        document.activeElement.click();
+      }
+    }
+  }, true);
+
+  // Focus first sidebar item on startup
+  window.addEventListener('load', () => {
+    const first = getFocusable()[0];
+    if (first) first.focus();
+  });
+})();
   bind();
   applyLang();
   if (state.activePlaylistId) loadPlaylist(state.activePlaylistId);
