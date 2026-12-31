@@ -5,6 +5,23 @@
   <meta name="viewport" content="width=1920, initial-scale=1.0" />
   <title>Nafea TV | نافع تي في (webOS)</title>
   <link rel="stylesheet" href="css/styles.css" />
+  <style>
+    .opt-group { display: flex; flex-wrap: wrap; gap: 10px; }
+    .opt-btn { min-width: 130px; }
+    .tv-player-hud { flex-direction: column; align-items: stretch; gap: 14px; }
+    .hud-top-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .hud-time { font-size: 0.95rem; color: var(--accent-gold); font-variant-numeric: tabular-nums; direction: ltr; }
+    .progress-track {
+      width: 100%; height: 14px; background: rgba(255,255,255,0.2);
+      border-radius: 99px; overflow: hidden; cursor: pointer; position: relative;
+    }
+    .progress-fill {
+      height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #e8c574);
+      border-radius: 99px; transition: width 0.15s linear;
+    }
+    .hud-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .hud-transport { display: flex; align-items: center; gap: 10px; direction: ltr; }
+  </style>
 </head>
 <body>
   <div class="app-shell">
@@ -73,29 +90,29 @@
 
         <div class="full-page hidden" id="settingsView">
           <h2 data-i18n="settingsTitle">إعدادات المشغل والصيغ</h2>
-          <div class="card-box" style="max-width:680px;">
+          <div class="card-box" style="max-width:740px;">
             <div class="form-group">
               <label data-i18n="lblLang"></label>
-              <select class="form-control focusable" id="setLang">
-                <option value="ar">العربية (نافع تي في)</option>
-                <option value="en">English (Nafea TV)</option>
-              </select>
+              <div class="opt-group" id="grpLang">
+                <button class="btn opt-btn focusable" data-val="ar">العربية (نافع تي في)</button>
+                <button class="btn opt-btn focusable" data-val="en">English (Nafea TV)</button>
+              </div>
             </div>
             <div class="form-group">
               <label data-i18n="lblLiveFormat"></label>
-              <select class="form-control focusable" id="setLiveFormat">
-                <option value="m3u8">HLS (.m3u8)</option>
-                <option value="ts">MPEG-TS (.ts)</option>
-              </select>
+              <div class="opt-group" id="grpLiveFormat">
+                <button class="btn opt-btn focusable" data-val="m3u8">HLS (.m3u8)</button>
+                <button class="btn opt-btn focusable" data-val="ts">MPEG-TS (.ts)</button>
+              </div>
             </div>
             <div class="form-group">
               <label data-i18n="lblVodFormat"></label>
-              <select class="form-control focusable" id="setVodFormat">
-                <option value="auto">Auto</option>
-                <option value="mp4">MP4 (.mp4)</option>
-                <option value="mkv">MKV (.mkv)</option>
-                <option value="ts">TS (.ts)</option>
-              </select>
+              <div class="opt-group" id="grpVodFormat">
+                <button class="btn opt-btn focusable" data-val="auto">Auto</button>
+                <button class="btn opt-btn focusable" data-val="mp4">MP4 (.mp4)</button>
+                <button class="btn opt-btn focusable" data-val="mkv">MKV (.mkv)</button>
+                <button class="btn opt-btn focusable" data-val="ts">TS (.ts)</button>
+              </div>
             </div>
             <div><button class="btn btn-primary focusable" id="btnSaveSettings" data-i18n="saveSettings"></button></div>
           </div>
@@ -108,10 +125,25 @@
   <div class="tv-player-overlay hidden" id="tvPlayerOverlay">
     <video id="tvVideo" autoplay playsinline></video>
     <div class="tv-player-hud" id="tvHud">
-      <h2 id="tvPlayerTitle">—</h2>
-      <div style="display:flex;gap:12px;">
-        <button class="btn btn-gold focusable" id="btnFavPlayer" data-i18n="favToggle">مفضلة</button>
-        <button class="btn btn-danger focusable" id="btnStopPlayer" data-i18n="stop">إغلاق</button>
+      <div class="hud-top-row">
+        <h2 id="tvPlayerTitle">—</h2>
+        <div class="hud-time" id="tvTimeDisplay">00:00 / 00:00</div>
+      </div>
+      <div class="progress-track" id="tvProgressTrack">
+        <div class="progress-fill" id="tvProgressFill"></div>
+      </div>
+      <div class="hud-controls">
+        <div class="hud-transport" id="tvTransport">
+          <button class="btn focusable" id="btnRw30">⏪ -30s</button>
+          <button class="btn focusable" id="btnRw10">◀ -10s</button>
+          <button class="btn btn-primary focusable" id="btnPlayPause">⏸</button>
+          <button class="btn focusable" id="btnFw10">+10s ▶</button>
+          <button class="btn focusable" id="btnFw30">+30s ⏩</button>
+        </div>
+        <div style="display:flex;gap:12px;">
+          <button class="btn btn-gold focusable" id="btnFavPlayer" data-i18n="favToggle">مفضلة</button>
+          <button class="btn btn-danger focusable" id="btnStopPlayer" data-i18n="stop">إغلاق</button>
+        </div>
       </div>
     </div>
   </div>
