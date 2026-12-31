@@ -28,6 +28,16 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
   }
 
+  function fmtTime(sec) {
+    if (!isFinite(sec) || sec < 0) return '00:00';
+    const s = Math.floor(sec);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    return h > 0 ? `${pad(h)}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
+  }
+
   function save() {
     localStorage.setItem(KEY, JSON.stringify({
       settings: state.settings,
@@ -51,6 +61,17 @@
 
   function activePl() {
     return state.playlists.find(p => p.id === state.activePlaylistId) || null;
+  }
+
+  function syncSettingsUI() {
+    const mark = (grpId, val) => {
+      document.querySelectorAll(`#${grpId} .opt-btn`).forEach(b => {
+        b.classList.toggle('btn-primary', b.dataset.val === val);
+      });
+    };
+    mark('grpLang', state.settings.lang);
+    mark('grpLiveFormat', state.settings.liveFormat);
+    mark('grpVodFormat', state.settings.vodFormat);
   }
 
   function applyLang() {
@@ -79,11 +100,7 @@
     $('browserView').classList.toggle('hidden', sec === 'playlists' || sec === 'settings');
     $('playlistsView').classList.toggle('hidden', sec !== 'playlists');
     $('settingsView').classList.toggle('hidden', sec !== 'settings');
-    if (sec === 'settings') {
-      $('setLang').value = state.settings.lang;
-      $('setLiveFormat').value = state.settings.liveFormat;
-      $('setVodFormat').value = state.settings.vodFormat;
-    }
+    if (sec === 'settings') syncSettingsUI();
     render();
   }
 
@@ -193,9 +210,7 @@
   }
 
   async function onItemSelect(item) {
-    if (item.type === 'series' && item.sourceType === 'xtream') {
-      return openSeries(item);
-    }
+    if (item.type === 'series' && item.sourceType === 'xtream') return openSeries(item);
     playItem(item);
   }
 
@@ -256,22 +271,63 @@
   function showHud() {
     $('tvHud').classList.remove('faded');
     clearTimeout(hudTimer);
-    hudTimer = setTimeout(() => $('tvHud').classList.add('faded'), 4500);
+    hudTimer = setTimeout(() => $('tvHud').classList.add('faded'), 5000);
+  }
+
+  function updatePlayerTime() {
+    const v = $('tvVideo');
+    const isLive = state.playingItem && state.playingItem.type === 'live';
+    if (isLive || !isFinite(v.duration) || v.duration <= 0) {
+      $('tvTimeDisplay').textContent = isLive ? 'LIVE' : fmtTime(v.currentTime);
+      $('tvProgressFill').style.width = isLive ? '100%' : '0%';
+      return;
+    }
+    $('tvTimeDisplay').textContent = `${fmtTime(v.currentTime)} / ${fmtTime(v.duration)}`;
+    const pct = Math.min(100, Math.max(0, (v.currentTime / v.duration) * 100));
+    $('tvProgressFill').style.width = pct + '%';
+  }
+
+  function seekBy(delta) {
+    const v = $('tvVideo');
+    if (!v || !isFinite(v.duration) || v.duration <= 0) return;
+    v.currentTime = Math.min(v.duration, Math.max(0, v.currentTime + delta));
+    updatePlayerTime();
+    showHud();
+  }
+
+  function togglePlayPause() {
+    const v = $('tvVideo');
+    if (!v) return;
+    if (v.paused) { v.play().catch(() => {}); $('btnPlayPause').textContent = '⏸'; }
+    else { v.pause(); $('btnPlayPause').textContent = '▶'; }
+    showHud();
   }
 
   function playItem(item) {
     const url = window.NafeaAPI.buildUrl(item, activePl() || {}, state.settings);
     if (!url) return;
     state.playingItem = item;
+    const isLive = item.type === 'live';
     const overlay = $('tvPlayerOverlay');
     const video = $('tvVideo');
     overlay.classList.remove('hidden');
     $('tvPlayerTitle').textContent = item.name;
+    $('tvProgressTrack').classList.toggle('hidden', isLive);
+    $('tvTransport').classList.toggle('hidden', isLive);
+    $('btnPlayPause').textContent = '⏸';
+    $('tvTimeDisplay').textContent = isLive ? 'LIVE' : '00:00 / 00:00';
+    $('tvProgressFill').style.width = '0%';
     showHud();
 
     video.onerror = () => toast(t('playbackError'));
+    video.ontimeupdate = updatePlayerTime;
+    video.onloadedmetadata = updatePlayerTime;
     video.src = url;
     video.play().catch(() => {});
+    setTimeout(() => {
+      const target = isLive ? $('btnStopPlayer') : $('btnPlayPause');
+      if (target) target.focus();
+    }, 100);
   }
 
   function stopPlayer() {
@@ -353,7 +409,33 @@
     $('btnCancelModal').onclick = () => $('addModal').classList.add('hidden');
     $('btnStopPlayer').onclick = stopPlayer;
     $('btnFavPlayer').onclick = toggleFavCurrent;
+    $('btnPlayPause').onclick = togglePlayPause;
+    $('btnRw30').onclick = () => seekBy(-30);
+    $('btnRw10').onclick = () => seekBy(-10);
+    $('btnFw10').onclick = () => seekBy(10);
+    $('btnFw30').onclick = () => seekBy(30);
     $('tvPlayerOverlay').onclick = showHud;
+    $('tvProgressTrack').onclick = (e) => {
+      e.stopPropagation();
+      const v = $('tvVideo');
+      if (!isFinite(v.duration) || v.duration <= 0) return;
+      const rect = $('tvProgressTrack').getBoundingClientRect();
+      const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+      v.currentTime = ratio * v.duration;
+      updatePlayerTime();
+      showHud();
+    };
+
+    // Safe button-based settings (no <select> crash on LG webOS)
+    document.querySelectorAll('#grpLang .opt-btn').forEach(b => b.onclick = () => { state.settings.lang = b.dataset.val; syncSettingsUI(); });
+    document.querySelectorAll('#grpLiveFormat .opt-btn').forEach(b => b.onclick = () => { state.settings.liveFormat = b.dataset.val; syncSettingsUI(); });
+    document.querySelectorAll('#grpVodFormat .opt-btn').forEach(b => b.onclick = () => { state.settings.vodFormat = b.dataset.val; syncSettingsUI(); });
+
+    $('btnSaveSettings').onclick = () => {
+      save();
+      applyLang();
+      toast(t('settingsSaved'));
+    };
 
     document.querySelectorAll('.tab-btn').forEach(b => b.onclick = () => {
       state.modalTab = b.dataset.tab;
@@ -382,29 +464,20 @@
       loadPlaylist(id);
     };
 
-    $('btnSaveSettings').onclick = () => {
-      state.settings.lang = $('setLang').value;
-      state.settings.liveFormat = $('setLiveFormat').value;
-      state.settings.vodFormat = $('setVodFormat').value;
-      save();
-      applyLang();
-      toast(t('settingsSaved'));
-    };
-
-    // LG webOS Magic Remote Back Button (keyCode 461) & Escape
+    // LG webOS Remote Back + Media Keys
     window.addEventListener('keydown', (e) => {
       if (!$('tvPlayerOverlay').classList.contains('hidden')) {
         showHud();
-        if (e.keyCode === 461 || e.key === 'Escape' || e.key === 'Backspace') {
-          e.preventDefault();
-          stopPlayer();
-        }
+        if (e.keyCode === 461 || e.keyCode === 413 || e.key === 'Escape' || e.key === 'Backspace') {
+          e.preventDefault(); stopPlayer();
+        } else if (e.keyCode === 412) { e.preventDefault(); seekBy(-30); } // Rewind
+        else if (e.keyCode === 417) { e.preventDefault(); seekBy(30); }    // FastForward
+        else if (e.keyCode === 415 || e.keyCode === 19) { e.preventDefault(); togglePlayPause(); } // Play/Pause
         return;
       }
       if (e.keyCode === 461 || e.key === 'Escape') {
-        if (!$('addModal').classList.contains('hidden')) {
-          $('addModal').classList.add('hidden');
-        } else if (!$('seriesDetail').classList.contains('hidden')) {
+        if (!$('addModal').classList.contains('hidden')) $('addModal').classList.add('hidden');
+        else if (!$('seriesDetail').classList.contains('hidden')) {
           $('seriesDetail').classList.add('hidden');
           $('mediaGrid').classList.remove('hidden');
         }
@@ -412,7 +485,13 @@
     });
   }
 
-  load();/* === LG webOS Remote D-Pad Spatial Navigation === */
+  load();
+  bind();
+  applyLang();
+  if (state.activePlaylistId) loadPlaylist(state.activePlaylistId);
+})();
+
+/* === LG webOS Remote D-Pad Spatial Navigation === */
 (() => {
   function getScope() {
     const player = document.getElementById('tvPlayerOverlay');
@@ -433,44 +512,31 @@
   function moveFocus(dir) {
     const items = getFocusable();
     if (!items.length) return;
-
     const current = document.activeElement;
     if (!current || !items.includes(current)) {
       items[0].focus();
       items[0].scrollIntoView({ block: 'nearest', inline: 'nearest' });
       return;
     }
-
     const cr = current.getBoundingClientRect();
     const cx = cr.left + cr.width / 2;
     const cy = cr.top + cr.height / 2;
-
-    let best = null;
-    let bestScore = Infinity;
+    let best = null, bestScore = Infinity;
 
     for (const el of items) {
       if (el === current) continue;
       const r = el.getBoundingClientRect();
-      const x = r.left + r.width / 2;
-      const y = r.top + r.height / 2;
-      const dx = x - cx;
-      const dy = y - cy;
-
+      const dx = (r.left + r.width / 2) - cx;
+      const dy = (r.top + r.height / 2) - cy;
       if (dir === 'up' && dy >= -5) continue;
       if (dir === 'down' && dy <= 5) continue;
       if (dir === 'left' && dx >= -5) continue;
       if (dir === 'right' && dx <= 5) continue;
-
       const primary = (dir === 'up' || dir === 'down') ? Math.abs(dy) : Math.abs(dx);
       const secondary = (dir === 'up' || dir === 'down') ? Math.abs(dx) : Math.abs(dy);
       const score = primary + secondary * 2.5;
-
-      if (score < bestScore) {
-        bestScore = score;
-        best = el;
-      }
+      if (score < bestScore) { bestScore = score; best = el; }
     }
-
     if (best) {
       best.focus();
       best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -478,32 +544,20 @@
   }
 
   window.addEventListener('keydown', (e) => {
-    const k = e.key;
-    const c = e.keyCode;
+    const k = e.key, c = e.keyCode;
     const tag = document.activeElement ? document.activeElement.tagName : '';
-
-    // Allow cursor movement inside text inputs with Left/Right
     if (tag === 'INPUT' && (k === 'ArrowLeft' || k === 'ArrowRight' || c === 37 || c === 39)) return;
-
     if (k === 'ArrowUp' || c === 38) { e.preventDefault(); moveFocus('up'); }
     else if (k === 'ArrowDown' || c === 40) { e.preventDefault(); moveFocus('down'); }
     else if (k === 'ArrowLeft' || c === 37) { e.preventDefault(); moveFocus('left'); }
     else if (k === 'ArrowRight' || c === 39) { e.preventDefault(); moveFocus('right'); }
     else if ((k === 'Enter' || c === 13) && document.activeElement) {
-      if (tag !== 'BUTTON' && tag !== 'INPUT' && tag !== 'SELECT') {
-        e.preventDefault();
-        document.activeElement.click();
-      }
+      if (tag !== 'BUTTON' && tag !== 'INPUT') { e.preventDefault(); document.activeElement.click(); }
     }
   }, true);
 
-  // Focus first sidebar item on startup
   window.addEventListener('load', () => {
     const first = getFocusable()[0];
     if (first) first.focus();
   });
-})();
-  bind();
-  applyLang();
-  if (state.activePlaylistId) loadPlaylist(state.activePlaylistId);
 })();
